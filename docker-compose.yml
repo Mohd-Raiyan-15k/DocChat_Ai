@@ -1,0 +1,56 @@
+# Host ports: frontend 5175, backend 8020, RAG service 8021
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-docchat}
+      MYSQL_USER: ${MYSQL_USER:-docchat}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-docchatpass}
+    volumes: [dbdata:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  rag:
+    build: ./rag_service
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-sonnet-5-5}
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-change-me-shared-secret}
+      DATA_DIR: /data
+    volumes: [ragdata:/data]
+    ports: ["8021:8001"]
+
+  backend:
+    build: ./backend
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    environment:
+      DB_ENGINE: mysql
+      DB_NAME: ${MYSQL_DATABASE:-docchat}
+      DB_USER: ${MYSQL_USER:-docchat}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-docchatpass}
+      DB_HOST: db
+      SECRET_KEY: ${SECRET_KEY:-change-me-django-secret}
+      AI_SERVICE_URL: http://rag:8001
+      AI_SERVICE_KEY: ${AI_SERVICE_KEY:-change-me-shared-secret}
+    volumes: [media:/app/media]
+    depends_on:
+      db: {condition: service_healthy}
+      rag: {condition: service_started}
+    ports: ["8020:8000"]
+
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_TARGET: http://backend:8000
+      PORT: 5173
+    depends_on: [backend]
+    ports: ["5175:5173"]
+
+volumes:
+  dbdata:
+  ragdata:
+  media:
