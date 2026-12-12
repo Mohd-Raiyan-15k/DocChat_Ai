@@ -91,7 +91,6 @@ CORS_ALLOW_HEADERS = [
     "authorization",
     "content-type",
 ]
-CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 service_host = os.getenv("AI_SERVICE_HOST")
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", f"http://{service_host}" if service_host else "http://localhost:8021")
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY", "dev-service-key")
