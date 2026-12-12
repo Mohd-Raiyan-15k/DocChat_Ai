@@ -7,10 +7,10 @@
 | Frontend | React 18, Vite, React Router, Tailwind CSS |
 | API | Django, Django REST Framework, SimpleJWT |
 | Retrieval and generation | FastAPI, scikit-learn TF-IDF, optional Anthropic Claude API |
-| Database | Render PostgreSQL in production; MySQL with Docker Compose; SQLite for local development |
+| Database | PostgreSQL recommended for production; MySQL with Docker Compose; SQLite for local development |
 | Deployment | Vercel (frontend), Render (Django, FastAPI, PostgreSQL) |
 
-> **Live demo:** Not deployed yet. Add the URL here when a public deployment is available.
+> **Frontend:** [DocChat AI](https://doc-chat-ai-ten.vercel.app)
 
 ## Features
 
@@ -27,10 +27,10 @@
 ```mermaid
 flowchart LR
   Browser[React app on Vercel] -->|REST + JWT| Django[Django API on Render]
-  Django --> DB[(Render PostgreSQL)]
+  Django --> DB[(PostgreSQL or local SQLite)]
   Django -->|X-Service-Key over private network| RAG[FastAPI RAG service on Render]
-  Django --> Uploads[(Persistent media disk)]
-  RAG --> Store[(Persistent JSON index disk)]
+  Django --> Uploads[(Media storage)]
+  RAG --> Store[(JSON index storage)]
   RAG -. optional .-> Claude[Anthropic Claude API]
 ```
 
@@ -46,7 +46,7 @@ When a document is uploaded, Django extracts its text and page numbers, then sen
 Clone the repository, enter its directory, and create a local environment file:
 
 ```bash
-git clone https://github.com/Mohd-Raiyan-15k/docchat-ai.git
+git clone https://github.com/Mohd-Raiyan-15k/DocChat_Ai.git
 cd docchat-ai
 cp .env.example .env
 ```
@@ -98,47 +98,35 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5175](http://localhost:5175). Vite proxies `/api` requests to `http://localhost:8020`. To change the local proxy target, set `VITE_API_TARGET`; to call a backend directly from the browser, set `VITE_API_BASE` to its full API base URL.
+Open [http://localhost:5175](http://localhost:5175). Vite proxies `/api` requests to `http://localhost:8020`. To change the local proxy target, set `VITE_API_TARGET`. The frontend sends `/api` requests through Vite in development and through Vercel rewrites in production.
 
 ## Deploy with Vercel and Render
 
-This repository includes a Render Blueprint (`render.yaml`) for the Django API, private FastAPI service, PostgreSQL database, shared service key, and persistent disks. The Vercel project hosts the React/Vite frontend from `frontend/`.
+The repository includes a Render Blueprint at `render.yaml` for the Django API and FastAPI RAG service. Vercel hosts the React/Vite frontend and forwards its same-origin `/api/*` requests to Django. This keeps browser requests on one origin and avoids CORS preflight issues.
 
-### 1. Push the repository to GitHub
+### 1. Push the project to GitHub
 
-Vercel and Render need access to the Git repository. Commit and push the project, including `render.yaml` and `frontend/vercel.json`.
+Commit and push the project, including `render.yaml` and `frontend/vercel.json`. Do not commit secrets or a production `.env` file.
 
-### 2. Deploy the backend services on Render
+### 2. Create the Render services
 
-1. In the Render dashboard, create a **Blueprint** and connect this repository.
-2. Apply the services described in `render.yaml`. The blueprint prompts Render to create the PostgreSQL database, private RAG service, public Django API, and generated secrets.
-3. Wait for the API and RAG service deploys to finish. Copy the public Django API URL, for example `https://docchat-api.onrender.com`.
-4. If you want Claude-generated answers, add `ANTHROPIC_API_KEY` to the `docchat-rag` service's environment and redeploy it. The app still works without it using extractive answers.
+1. In Render, create a **Blueprint** from this repository and review the resources before applying it. The Blueprint creates `docchat-rag` and `docchat-backend` in Singapore on the Free plan. If you already have Render services with these names, review whether the Blueprint will update them before confirming.
+2. Render generates one shared `AI_SERVICE_KEY` for the two services and wires Django to the RAG service over Render's private network. The RAG `/health` endpoint is public for Render monitoring; ingestion, chat, and document deletion still require the shared key.
+3. Add an Anthropic key to the RAG service's `ANTHROPIC_API_KEY` environment variable if you want Claude-generated answers. Leave it empty to use the extractive fallback.
+4. Wait for both deployments to finish and copy the Django service's public URL. Open `https://<django-service>.onrender.com/api/health/`; it should return `{"ok": true}`.
 
-The blueprint uses persistent disks for uploaded documents and the RAG index, plus a paid PostgreSQL plan. Render's free web services have ephemeral filesystems, and free PostgreSQL databases expire after 30 days, so the free plans are unsuitable for keeping this app's user data reliably. See [Render's free instance limitations](https://render.com/docs/free), [persistent disk documentation](https://render.com/docs/disks), and [Blueprint reference](https://render.com/docs/blueprint-spec).
+**Free-plan storage warning:** Render Free web services have ephemeral filesystems. With the included defaults, the SQLite database, uploaded documents, and RAG JSON index can be lost when an instance is replaced or restarted. This Blueprint is suitable for a demo; for durable use, attach a paid persistent disk for Django media and the RAG `DATA_DIR`, and configure PostgreSQL by setting Django's `DATABASE_URL`. Make sure backups are enabled for durable user data. Render documents [Free instance limits](https://render.com/docs/free), [persistent disks](https://render.com/docs/disks), and [Blueprint configuration](https://render.com/docs/blueprint-spec).
 
 ### 3. Deploy the frontend on Vercel
 
-1. Import the same repository as a new Vercel project.
-2. Set **Root Directory** to `frontend`.
-3. Use build command `npm run build` and output directory `dist`.
-4. Keep `frontend/vercel.json` in the deployment. It proxies `/api/*` to the Django service, so the browser calls Vercel on the same origin and avoids CORS preflight failures.
-5. Remove the old absolute `VITE_API_BASE` value from the Vercel project, then redeploy. Production builds use `/api` and the Vercel rewrite; local development can still use `VITE_API_BASE` to target a backend directly.
-6. Deploy the project and copy its production domain, such as `https://docchat-ai.vercel.app`.
+1. Import the repository as a Vercel project and set **Root Directory** to `frontend`.
+2. Use `npm run build` as the build command and `dist` as the output directory.
+3. In `frontend/vercel.json`, set the rewrite destination to the Django URL copied from Render, keeping the `/api/:path*` suffix. For example: `https://your-django-service.onrender.com/api/:path*`. The checked-in URL points to the current service and must be changed if you create a service with another URL.
+4. Do not set `VITE_API_BASE` in Vercel; production frontend requests use the Vercel same-origin `/api` path and the rewrite above. Redeploy after changing the rewrite.
 
-Vite reads `VITE_API_BASE` at build time for local development. Production requests use the same-origin `/api` rewrite in `frontend/vercel.json`, while the remaining rewrite sends React Router routes back to `index.html` on direct visits and refreshes. See [Vercel's Vite deployment guide](https://vercel.com/docs/frameworks/frontend/vite) and [environment variable guide](https://vercel.com/docs/environment-variables).
+### 4. Verify the full app
 
-### 4. Django CORS (only for direct browser-to-Render requests)
-
-The production Vercel setup uses a same-origin `/api` proxy, so browser requests do not need Django CORS access. If you choose to call Render directly from a browser, set `CORS_ALLOWED_ORIGINS` on the API to the exact frontend origin (no path), and keep `CORS_ALLOW_ALL_ORIGINS=0` in production.
-
-### 5. Check the live app
-
-- Open `https://<your-render-api>.onrender.com/api/health/`; it should return `{"ok": true}`.
-- Open the Vercel site, create an account, upload a document, and ask a question.
-- Confirm an answer citation opens its source passage. Check Render logs if registration, upload, or RAG requests fail.
-
-The generated Render API URL, Vercel URL, and secret values are specific to your accounts and should not be committed to the repository.
+Open the Vercel domain, register, log in, upload a supported document, wait for its ready status, then ask a question and check the citations. If an API request fails, check the browser Network panel and the Render logs for both services. A sleeping Free instance can take a while to wake.
 
 ## Configuration
 
@@ -154,12 +142,12 @@ The Docker Compose configuration reads these values from the root `.env` file:
 | `MYSQL_DATABASE` | MySQL and Django | Database name. |
 | `MYSQL_USER` | MySQL and Django | Application database user. |
 | `MYSQL_PASSWORD` | MySQL and Django | Application database password. |
-| `DATABASE_URL` | Django | PostgreSQL connection URL; used by the Render deployment. |
-| `CORS_ALLOWED_ORIGINS` | Django | Comma-separated frontend origins allowed to call the API. Set the Vercel production origin on Render. |
+| `DATABASE_URL` | Django | Optional PostgreSQL connection URL; recommended for durable production accounts. |
+| `CORS_ALLOWED_ORIGINS` | Django | Comma-separated browser origins allowed to call the API directly. The Vercel rewrite does not require browser CORS. |
 | `CORS_ALLOW_ALL_ORIGINS` | Django | Development-only switch; production sets this to `0`. |
-| `VITE_API_BASE` | Local frontend development | Optional direct API base. Production on Vercel uses the same-origin `/api` rewrite. |
+| `VITE_API_TARGET` | Local frontend development | Optional target for Vite's local `/api` proxy; defaults to `http://localhost:8020`. |
 
-For manual Django configuration, `DB_ENGINE=mysql` enables MySQL; `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` configure the connection. Otherwise Django uses SQLite. `AI_SERVICE_URL` sets the RAG service URL. The RAG service also accepts `DATA_DIR` for its JSON index directory.
+For manual Django configuration, `DB_ENGINE=mysql` enables MySQL; `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` configure the connection. Otherwise Django uses SQLite. `AI_SERVICE_URL` sets the RAG service URL. The RAG service also accepts `DATA_DIR` for its JSON index directory. On Render, mount persistent storage at this path if you need the index to survive instance replacement.
 
 Do not commit `.env` or production secrets. The `.env.example` file contains development defaults, not production credentials.
 
@@ -188,7 +176,7 @@ All public API routes are prefixed with `/api`. Login and registration do not re
 | GET, PATCH, DELETE | `/api/conversations/{id}/` | Read, update, or delete an owned conversation. |
 | POST | `/api/conversations/{id}/ask/` | Ask `{ "question": "..." }`; returns user and assistant messages. |
 
-The RAG service's `/health`, `/ingest`, `/chat` and `/documents/{id}` routes are internal and require the `X-Service-Key` header. Do not expose that service publicly.
+The RAG service's `/health` route is public and read-only for Render health checks. Its `/ingest`, `/chat` and `/documents/{id}` routes require the `X-Service-Key` header. Keep the service key secret.
 
 ## Tests and checks
 
@@ -221,7 +209,7 @@ npm run build
 - The configured upload limit is 10 MB per file and 25 documents per user.
 - The ask endpoint is throttled. Registration has an auth throttle; login does not currently have a dedicated throttle.
 - Django and the RAG service share `AI_SERVICE_KEY` for internal requests.
-- Before a public deployment, set `DEBUG=0`, use unique secrets, configure `ALLOWED_HOSTS`, restrict CORS to the deployed frontend, serve over HTTPS, and keep the RAG service on a private network.
+- In production, set `DEBUG=0`, use unique secrets, restrict CORS if calling the API directly, serve over HTTPS, and keep the RAG service private when possible.
 - Configure persistent storage and backups for the database, uploaded media, and RAG index.
 
 ## Limitations and future work
@@ -232,19 +220,16 @@ Scanned PDFs are not OCR-processed, answers are not streamed, and retrieval uses
 
 ```text
 docchat-ai/
-├── backend/                 Django API and database models
-│   ├── config/              Django settings and URL configuration
-│   └── core/                Authentication, documents, chats, extraction, tests
-├── frontend/                React and Vite application
-│   └── src/                 Pages, components, API client and auth context
-├── rag_service/             FastAPI retrieval and answer generation
-├── docker-compose.yml       Local multi-service setup
+├── backend/            Django API, auth, and database models
+├── frontend/           React/Vite app and Vercel routing
+├── rag_service/        FastAPI retrieval and answer generation
+├── docker-compose.yml  Local development stack
 └── README.md
 ```
 
 ## About
 
-Built by **Mohd Raiyan** as a full-stack RAG project. For a resume or interview, add a deployed demo URL and screenshots after deploying the app; do not list a demo as live until it is publicly accessible.
+Built by **Mohd Raiyan** as a full-stack RAG project.
 
 - GitHub: [Mohd-Raiyan-15k](https://github.com/Mohd-Raiyan-15k)
 - LinkedIn: [Mohd Raiyan](https://www.linkedin.com/in/mohd-raiyan-b96868348/)

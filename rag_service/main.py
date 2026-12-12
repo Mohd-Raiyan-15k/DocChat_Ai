@@ -31,7 +31,7 @@ def require_key(x_service_key: str = Header(default="")):
         raise HTTPException(401, "Invalid service key")
 
 
-app = FastAPI(title="DocChat RAG Service", dependencies=[Depends(require_key)])
+app = FastAPI(title="DocChat RAG Service")
 
 
 # ---------- storage + chunking ----------
@@ -82,7 +82,7 @@ def health():
     return {"ok": True, "llm_enabled": client is not None, "model": MODEL}
 
 
-@app.post("/ingest")
+@app.post("/ingest", dependencies=[Depends(require_key)])
 def ingest(body: IngestIn):
     chunks = [{"page": p.page, "text": c} for p in body.pages for c in chunk_text(p.text)]
     if not chunks:
@@ -92,7 +92,7 @@ def ingest(body: IngestIn):
     return {"chunks": len(chunks)}
 
 
-@app.delete("/documents/{doc_id}")
+@app.delete("/documents/{doc_id}", dependencies=[Depends(require_key)])
 def delete_document(doc_id: int):
     doc_path(doc_id).unlink(missing_ok=True)
     return {"deleted": True}
@@ -166,7 +166,7 @@ def extractive_answer(question: str, hits: list[dict]) -> str:
     return "Here is what your documents say:\n" + "\n".join(f"- {s} [{n}]" for _, n, s in picked)
 
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(require_key)])
 def chat(body: ChatIn):
     query = body.question
     if len(query.split()) < 6:  # short follow-up: add the previous user question for context
