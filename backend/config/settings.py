@@ -83,7 +83,7 @@ CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "1" if DEBUG else "
 # and always include the production Vercel origin used by this app.
 CORS_ALLOWED_ORIGINS = list(dict.fromkeys(
     origin.strip().rstrip("/")
-    for origin in [*os.getenv("CORS_ALLOWED_ORIGINS", "").split(","), "https://doc-chat-ai-ten.vercel.app"]
+    for origin in [*os.getenv("CORS_ALLOWED_ORIGINS", "").split(","), "https://doc-chat-ai-kra4.vercel.app"]
     if origin.strip()
 ))
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
