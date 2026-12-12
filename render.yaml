@@ -56,7 +56,7 @@ services:
       - key: CORS_ALLOW_ALL_ORIGINS
         value: "0"
       - key: CORS_ALLOWED_ORIGINS
-        value: ""
+        value: https://doc-chat-ai-ten.vercel.app
       - key: AI_SERVICE_HOST
         fromService:
           name: docchat-rag

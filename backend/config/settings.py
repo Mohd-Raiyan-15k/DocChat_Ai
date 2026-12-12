@@ -82,6 +82,8 @@ CORS_ALLOWED_ORIGINS = [
     for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
     if origin.strip()
 ]
+if not DEBUG and not CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS = ["https://doc-chat-ai-ten.vercel.app"]
 if DEBUG:
     CORS_ALLOWED_ORIGINS.extend(["http://localhost:5175", "http://127.0.0.1:5175"])
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
