@@ -76,21 +76,11 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"ask": "40/min", "auth": "30/min"},
 }
 SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=12), "REFRESH_TOKEN_LIFETIME": timedelta(days=7)}
-CORS_ALLOW_ALL_ORIGINS = False
 
-CORS_ALLOWED_ORIGINS = [
-    "https://doc-chat-ai-ten.vercel.app",
-    "https://doc-chat-ai-git-main-mohd-raiyans-projects.vercel.app",
-    "https://doc-chat-dlx3ysoy6-mohd-raiyans-projects.vercel.app",
-]
 
-CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
-
-CORS_ALLOW_HEADERS = [
-    "accept",
-    "authorization",
-    "content-type",
-]
+CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "1" if DEBUG else "0") == "1"
+CORS_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 service_host = os.getenv("AI_SERVICE_HOST")
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", f"http://{service_host}" if service_host else "http://localhost:8021")
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY", "dev-service-key")
