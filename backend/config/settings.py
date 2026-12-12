@@ -79,7 +79,13 @@ SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=12), "REFRESH_TOKEN_LIFET
 
 
 CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "1" if DEBUG else "0") == "1"
-CORS_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+# Normalize dashboard values (a trailing slash is not part of a browser Origin)
+# and always include the production Vercel origin used by this app.
+CORS_ALLOWED_ORIGINS = list(dict.fromkeys(
+    origin.strip().rstrip("/")
+    for origin in [*os.getenv("CORS_ALLOWED_ORIGINS", "").split(","), "https://doc-chat-ai-ten.vercel.app"]
+    if origin.strip()
+))
 CSRF_TRUSTED_ORIGINS = [origin.strip() for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()]
 service_host = os.getenv("AI_SERVICE_HOST")
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", f"http://{service_host}" if service_host else "http://localhost:8021")
