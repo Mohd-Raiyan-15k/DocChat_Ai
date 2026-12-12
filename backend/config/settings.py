@@ -76,16 +76,21 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"ask": "40/min", "auth": "30/min"},
 }
 SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=12), "REFRESH_TOKEN_LIFETIME": timedelta(days=7)}
-CORS_ALLOW_ALL_ORIGINS = DEBUG and os.getenv("CORS_ALLOW_ALL_ORIGINS", "1") == "1"
+CORS_ALLOW_ALL_ORIGINS = False
+
 CORS_ALLOWED_ORIGINS = [
-    origin.strip().rstrip("/")
-    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
-    if origin.strip()
+    "https://doc-chat-ai-ten.vercel.app",
+    "https://doc-chat-ai-git-main-mohd-raiyans-projects.vercel.app",
+    "https://doc-chat-dlx3ysoy6-mohd-raiyans-projects.vercel.app",
 ]
-if not DEBUG and not CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS = ["https://doc-chat-ai-ten.vercel.app"]
-if DEBUG:
-    CORS_ALLOWED_ORIGINS.extend(["http://localhost:5175", "http://127.0.0.1:5175"])
+
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+
+CORS_ALLOW_HEADERS = [
+    "accept",
+    "authorization",
+    "content-type",
+]
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 service_host = os.getenv("AI_SERVICE_HOST")
 AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", f"http://{service_host}" if service_host else "http://localhost:8021")
