@@ -122,14 +122,15 @@ The blueprint uses persistent disks for uploaded documents and the RAG index, pl
 1. Import the same repository as a new Vercel project.
 2. Set **Root Directory** to `frontend`.
 3. Use build command `npm run build` and output directory `dist`.
-4. Add the environment variable `VITE_API_BASE` with the Render API URL followed by `/api`, for example `https://docchat-api.onrender.com/api`.
-5. Deploy the project and copy its production domain, such as `https://docchat-ai.vercel.app`.
+4. Keep `frontend/vercel.json` in the deployment. It proxies `/api/*` to the Django service, so the browser calls Vercel on the same origin and avoids CORS preflight failures.
+5. Remove the old absolute `VITE_API_BASE` value from the Vercel project, then redeploy. Production builds use `/api` and the Vercel rewrite; local development can still use `VITE_API_BASE` to target a backend directly.
+6. Deploy the project and copy its production domain, such as `https://docchat-ai.vercel.app`.
 
-Vite reads `VITE_API_BASE` at build time, so redeploy Vercel after changing it. The `frontend/vercel.json` rewrite sends React Router routes back to `index.html` on direct visits and refreshes. See [Vercel's Vite deployment guide](https://vercel.com/docs/frameworks/frontend/vite) and [environment variable guide](https://vercel.com/docs/environment-variables).
+Vite reads `VITE_API_BASE` at build time for local development. Production requests use the same-origin `/api` rewrite in `frontend/vercel.json`, while the remaining rewrite sends React Router routes back to `index.html` on direct visits and refreshes. See [Vercel's Vite deployment guide](https://vercel.com/docs/frameworks/frontend/vite) and [environment variable guide](https://vercel.com/docs/environment-variables).
 
-### 4. Allow the Vercel domain in Django CORS
+### 4. Django CORS (only for direct browser-to-Render requests)
 
-In the Render dashboard, open the `docchat-api` service's environment and set `CORS_ALLOWED_ORIGINS` to the exact Vercel production origin, with no path, for example `https://docchat-ai.vercel.app`. Save the change and redeploy the API. Add any Vercel preview domain you intend to use as a separate comma-separated origin. Keep `CORS_ALLOW_ALL_ORIGINS=0` in production.
+The production Vercel setup uses a same-origin `/api` proxy, so browser requests do not need Django CORS access. If you choose to call Render directly from a browser, set `CORS_ALLOWED_ORIGINS` on the API to the exact frontend origin (no path), and keep `CORS_ALLOW_ALL_ORIGINS=0` in production.
 
 ### 5. Check the live app
 
@@ -156,7 +157,7 @@ The Docker Compose configuration reads these values from the root `.env` file:
 | `DATABASE_URL` | Django | PostgreSQL connection URL; used by the Render deployment. |
 | `CORS_ALLOWED_ORIGINS` | Django | Comma-separated frontend origins allowed to call the API. Set the Vercel production origin on Render. |
 | `CORS_ALLOW_ALL_ORIGINS` | Django | Development-only switch; production sets this to `0`. |
-| `VITE_API_BASE` | Vercel frontend | API base URL, such as `https://your-api.onrender.com/api`. |
+| `VITE_API_BASE` | Local frontend development | Optional direct API base. Production on Vercel uses the same-origin `/api` rewrite. |
 
 For manual Django configuration, `DB_ENGINE=mysql` enables MySQL; `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` configure the connection. Otherwise Django uses SQLite. `AI_SERVICE_URL` sets the RAG service URL. The RAG service also accepts `DATA_DIR` for its JSON index directory.
 

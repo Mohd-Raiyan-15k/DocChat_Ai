@@ -1,4 +1,8 @@
-const BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/$/, "");
+// In production, call Vercel's same-origin /api proxy. This avoids browser CORS
+// preflights when the Render instance is waking from its free-tier sleep.
+const BASE = (import.meta.env.DEV
+  ? import.meta.env.VITE_API_BASE || "/api"
+  : "/api").replace(/\/$/, "");
 export const tokenStore = {
   get: () => localStorage.getItem("token"),
   set: (t) => localStorage.setItem("token", t),
