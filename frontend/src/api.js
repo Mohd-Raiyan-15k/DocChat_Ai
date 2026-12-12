@@ -1,4 +1,4 @@
-const BASE = "/api";
+const BASE = (import.meta.env.VITE_API_BASE || "/api").replace(/\/$/, "");
 export const tokenStore = {
   get: () => localStorage.getItem("token"),
   set: (t) => localStorage.setItem("token", t),

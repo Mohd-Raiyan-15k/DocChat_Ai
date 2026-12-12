@@ -14,7 +14,7 @@ export default function Landing() {
   const cta = user ? { to: "/app/c", label: "Open DocChat" } : { to: "/register", label: "Get started free" };
   return (
     <div className="min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+      <header className="landing-header mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Logo className="text-lg" />
         <div className="flex items-center gap-2">
           {!user && <Link to="/login" className="btn btn-ghost">Log in</Link>}
@@ -22,10 +22,10 @@ export default function Landing() {
         </div>
       </header>
 
-      <section className="mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-2">
+      <section className="landing-hero mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-2">
         <div>
           <h1 className="text-4xl font-extrabold leading-tight md:text-5xl">Stop searching through documents. Just ask them.</h1>
-          <p className="mt-4 max-w-lg text-lg text-slate-600">Upload your reports, notes or contracts and get answers with citations, in seconds.</p>
+          <p className="landing-hero-copy mt-4 max-w-lg text-lg text-slate-600">Upload your reports, notes or contracts and get answers with citations, in seconds.</p>
           <Link to={cta.to} className="btn btn-primary mt-7 px-6 py-3 text-base">{cta.label}</Link>
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm" aria-label="Example conversation">
@@ -37,7 +37,7 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="mx-auto grid max-w-6xl gap-4 px-6 pb-12 md:grid-cols-3">
+      <section className="landing-section mx-auto grid max-w-6xl gap-4 px-6 pb-12 md:grid-cols-3">
         {FEATURES.map(([t, d]) => (
           <div key={t} className="rounded-xl border border-stone-200 bg-white p-5">
             <h2 className="font-extrabold">{t}</h2>
@@ -46,11 +46,11 @@ export default function Landing() {
         ))}
       </section>
 
-      <section className="mx-auto max-w-6xl px-6 pb-16">
+      <section className="landing-section mx-auto max-w-6xl px-6 pb-16">
         <h2 className="text-2xl font-extrabold">How it works</h2>
         <ol className="mt-4 grid gap-3 md:grid-cols-3">
           {STEPS.map((s, i) => (
-            <li key={s} className="flex items-center gap-3 rounded-xl bg-stone-100 p-4 font-semibold">
+            <li key={s} className="landing-step flex items-center gap-3 rounded-xl bg-stone-100 p-4 font-semibold">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-600 text-white">{i + 1}</span>{s}
             </li>
           ))}

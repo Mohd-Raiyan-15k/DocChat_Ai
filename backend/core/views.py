@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from django.conf import settings
+from django.http import JsonResponse
 from rest_framework import generics, mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, ValidationError
@@ -15,6 +16,10 @@ from .extract import extract_pages
 from .models import Conversation, Document, Message
 from .serializers import (ConversationDetailSerializer, ConversationSerializer, DocumentSerializer,
                           EmailTokenObtainPairSerializer, MessageSerializer, RegisterSerializer, UserSerializer)
+
+
+def health_check(request):
+    return JsonResponse({"ok": True})
 
 
 class EmailTokenObtainPairView(TokenObtainPairView):
@@ -107,7 +112,7 @@ class ConversationViewSet(viewsets.ModelViewSet):
             raise ValidationError({"question": "Type a question first."})
         if len(question) > 2000:
             raise ValidationError({"question": "Question is too long (max 2000 characters)."})
-        docs = conv.documents.filter(status="ready") or Document.objects.filter(owner=request.user, status="ready")
+        docs = conv.documents.filter(status="ready") if conv.documents.exists() else Document.objects.filter(owner=request.user, status="ready")
         if not docs.exists():
             raise ValidationError({"question": "Upload at least one document before asking questions."})
         history = [{"role": m.role, "content": m.content} for m in conv.messages.order_by("-id")[:6]][::-1]

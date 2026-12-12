@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { api } from "../api.js";
 
 const SUGGESTIONS = ["Summarize this document in 5 bullet points", "What are the key dates or deadlines?", "List the main conclusions"];
@@ -57,6 +57,9 @@ export default function Chat() {
   const [showScope, setShowScope] = useState(false);
   const skipLoad = useRef(null);
   const end = useRef();
+  const uploadInput = useRef();
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
 
   useEffect(() => {
     setError("");
@@ -73,6 +76,26 @@ export default function Chat() {
     const next = scope.includes(docId) ? scope.filter((x) => x !== docId) : [...scope, docId];
     setScope(next);
     if (id) await api(`/conversations/${id}/`, { method: "PATCH", body: { document_ids: next } }).catch(() => {});
+  }
+
+  async function uploadFiles(files) {
+    const selectedFiles = [...files];
+    if (!selectedFiles.length) return;
+    setUploading(true);
+    setUploadError("");
+    const errors = [];
+    for (const file of selectedFiles) {
+      const body = new FormData();
+      body.append("file", file);
+      try {
+        await api("/documents/", { method: "POST", body });
+      } catch (uploadError) {
+        errors.push(`${file.name}: ${uploadError.message}`);
+      }
+    }
+    await reload();
+    setUploading(false);
+    setUploadError(errors.join(" "));
   }
 
   async function send(text) {
@@ -97,14 +120,25 @@ export default function Chat() {
   }
 
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
-  const scopeLabel = scope.length ? `${scope.length} selected` : `All documents (${ready.length})`;
+  const selectedDocs = ready.filter((doc) => scope.includes(doc.id));
+  const scopeLabel = scope.length === 1
+    ? selectedDocs[0]?.title || "1 selected"
+    : scope.length > 1 ? `${selectedDocs.length} documents selected` : `All documents (${ready.length})`;
+  const scopeDescription = scope.length
+    ? `Searching only in: ${selectedDocs.map((doc) => doc.title).join(", ")}`
+    : "Searching all ready documents";
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-stone-200 px-4 py-2 text-sm">
-        <span className="text-slate-600">Searching in:</span>
-        <div className="relative">
-          <button className="btn btn-ghost py-1" onClick={() => setShowScope(!showScope)} aria-expanded={showScope}>{scopeLabel}</button>
+      <div className="chat-scopebar flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-2 text-sm">
+        <span className="mobile-search-label text-slate-600">Searching in:</span>
+        <div className="flex items-center gap-2">
+          <input ref={uploadInput} type="file" multiple accept=".pdf,.docx,.txt,.md" className="hidden" aria-label="Choose documents to upload" onChange={(e) => { uploadFiles(e.target.files); e.target.value = ""; }} />
+          <button className="btn btn-primary whitespace-nowrap px-2.5 py-1 text-xs sm:px-3" onClick={() => uploadInput.current?.click()} disabled={uploading}>
+            <span aria-hidden="true">{uploading ? "…" : "+"}</span><span className="hidden sm:inline">{uploading ? "Uploading…" : "Upload document"}</span><span className="sm:hidden">{uploading ? "Uploading" : "Upload"}</span>
+          </button>
+          <div className="relative">
+          <button className="chat-scope-trigger btn btn-ghost whitespace-nowrap py-1" onClick={() => setShowScope(!showScope)} aria-label={scopeDescription} title={scopeDescription} aria-expanded={showScope}>{scopeLabel}</button>
           {showScope && (
             <div className="absolute right-0 z-10 mt-1 w-64 rounded-lg border border-stone-200 bg-white p-2 shadow-lg">
               {ready.length === 0 && <p className="p-2 text-xs text-slate-500">No documents yet.</p>}
@@ -114,23 +148,32 @@ export default function Chat() {
                   <span className="truncate">{d.title}</span>
                 </label>
               ))}
-              <p className="px-2 pt-1 text-xs text-slate-500">None selected = search all.</p>
+              <p className="px-2 pt-1 text-xs text-slate-500">{scope.length ? "Only checked documents will be searched." : "None selected = search all."}</p>
             </div>
           )}
+          </div>
         </div>
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-6">
         <div className="mx-auto max-w-3xl space-y-4">
+          {uploadError && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{uploadError}</p>}
           {messages.length === 0 && !busy && (
             <div className="py-10 text-center">
               <h1 className="text-2xl font-extrabold">What would you like to know?</h1>
               {ready.length === 0 ? (
-                <p className="mt-3 text-sm text-slate-600">First, <Link to="/app/documents" className="font-semibold text-orange-700 underline">upload a document</Link>. Then ask anything about it.</p>
+                <>
+                  <p className="mt-3 text-sm text-slate-600">Add a document to start a conversation with your files.</p>
+                  <button className="btn btn-primary mt-4" onClick={() => uploadInput.current?.click()} disabled={uploading}>{uploading ? "Uploading…" : "+ Upload a document"}</button>
+                  <p className="mt-2 text-xs text-slate-500">PDF, DOCX, TXT, or MD · up to 10 MB</p>
+                </>
               ) : (
-                <div className="mt-5 flex flex-wrap justify-center gap-2">
-                  {SUGGESTIONS.map((s) => <button key={s} className="btn btn-ghost" onClick={() => send(s)}>{s}</button>)}
-                </div>
+                <>
+                  <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    {SUGGESTIONS.map((s) => <button key={s} className="suggestion-button btn btn-ghost" onClick={() => send(s)}>{s}</button>)}
+                  </div>
+                  <p className="mt-5 text-xs text-slate-500">Need another file? <button className="font-semibold text-orange-700 underline underline-offset-2" onClick={() => uploadInput.current?.click()} disabled={uploading}>{uploading ? "Uploading…" : "Upload a document"}</button></p>
+                </>
               )}
             </div>
           )}
@@ -147,13 +190,13 @@ export default function Chat() {
       <div className="border-t border-stone-200 p-3">
         <div className="mx-auto max-w-3xl">
           {error && <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <div className="flex items-end gap-2">
+          <div className="chat-input-row flex items-end gap-2">
             <textarea className="input max-h-40 resize-none" rows={1} value={input} maxLength={2000} disabled={busy}
               placeholder={ready.length ? "Ask a question about your documents" : "Upload a document first"}
               onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} aria-label="Your question" />
             <button className="btn btn-primary" onClick={() => send()} disabled={busy || !input.trim() || ready.length === 0}>Send</button>
           </div>
-          <p className="mt-1 text-xs text-slate-500">Enter to send, Shift+Enter for a new line. Answers can contain mistakes, so check the sources.</p>
+          <p className="chat-helper mt-1 text-xs text-slate-500">Enter to send, Shift+Enter for a new line. Answers can contain mistakes, so check the sources.</p>
         </div>
       </div>
     </div>

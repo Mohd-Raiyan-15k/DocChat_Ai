@@ -9,6 +9,7 @@ router.register("documents", views.DocumentViewSet, basename="document")
 router.register("conversations", views.ConversationViewSet, basename="conversation")
 
 urlpatterns = [
+    path("health/", views.health_check),
     path("auth/register/", views.RegisterView.as_view()),
     path("auth/login/", views.EmailTokenObtainPairView.as_view()),
     path("auth/refresh/", TokenRefreshView.as_view()),

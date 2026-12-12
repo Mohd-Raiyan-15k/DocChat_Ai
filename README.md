@@ -1,161 +1,96 @@
 # DocChat AI
 
-**Chat with your documents.** Upload PDFs, Word files or text, ask questions in plain English, and get answers with **page-level citations** you can verify.
+**Ask questions about your documents and verify answers with page citations.** DocChat AI is a full-stack Retrieval-Augmented Generation (RAG) application. It accepts PDF, DOCX, TXT and Markdown files, retrieves relevant passages, and returns an answer with source references.
 
-DocChat AI is a full-stack **Retrieval-Augmented Generation (RAG)** application. Instead of searching through long documents by hand, users ask a question and get a short answer along with the exact passages it came from.
+| Component | Technology |
+| --- | --- |
+| Frontend | React 18, Vite, React Router, Tailwind CSS |
+| API | Django, Django REST Framework, SimpleJWT |
+| Retrieval and generation | FastAPI, scikit-learn TF-IDF, optional Anthropic Claude API |
+| Database | Render PostgreSQL in production; MySQL with Docker Compose; SQLite for local development |
+| Deployment | Vercel (frontend), Render (Django, FastAPI, PostgreSQL) |
 
-**Stack:** Django + DRF + JWT + MySQL, FastAPI (RAG service), React + Vite + Tailwind, Docker.
-
-<!-- Add your own screenshots to docs/screenshots/ and keep these links -->
-
-> **Live demo:** _add your deployed link here_
-
----
-
-## Table of contents
-
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Architecture](#architecture)
-- [How the RAG pipeline works](#how-the-rag-pipeline-works)
-- [Getting started](#getting-started)
-- [Configuration](#configuration)
-- [Using the app](#using-the-app)
-- [API reference](#api-reference)
-- [Project structure](#project-structure)
-- [Testing](#testing)
-- [Security](#security)
-- [Design decisions and limitations](#design-decisions-and-limitations)
-- [Roadmap](#roadmap)
-- [Troubleshooting](#troubleshooting)
-- [License](#license)
-- [Author](#author)
-
----
+> **Live demo:** Not deployed yet. Add the URL here when a public deployment is available.
 
 ## Features
 
-**For users**
-
-- Sign up and log in with secure JWT authentication
-- Drag-and-drop upload of **PDF, DOCX, TXT and Markdown** files (up to 10 MB each)
-- Ask questions in natural language and get answers with **clickable citations** (`[1] report.pdf, p.4`) that reveal the source passage
-- Follow-up questions that remember the conversation
-- Choose which documents a chat searches, or search all of them
-- Chat history, copy answer, delete chats and documents
-- Responsive layout with loading states and clear error messages
-
-**For engineering quality**
-
-- **Microservice split:** Django handles users, data and files; a separate FastAPI service handles retrieval and generation
-- **Private by design:** every document and chat is filtered by owner, so other users cannot read it
-- **Service-to-service authentication** with a shared key
-- **Rate limiting** on login/register and on the ask endpoint
-- **Graceful degradation:** works with no API key (returns the best matching passages) and upgrades to full AI answers when a key is set
-- Automated tests for the API and for the RAG pipeline
-- One-command setup with Docker Compose
-
----
-
-## Tech stack
-
-| Layer        | Technology                                           |
-| ------------ | ---------------------------------------------------- |
-| Frontend     | React 18, Vite, React Router, Tailwind CSS           |
-| API backend  | Python, Django, Django REST Framework, SimpleJWT     |
-| RAG service  | FastAPI, scikit-learn (TF-IDF), Anthropic Claude API |
-| Database     | MySQL 8 (Docker) or SQLite (quick local start)       |
-| File parsing | pypdf, python-docx                                   |
-| DevOps       | Docker, Docker Compose                               |
-
----
+- Register and log in with email or username; authenticate API requests with JWTs.
+- Upload PDF, DOCX, TXT and Markdown documents (10 MB maximum per file).
+- Ask questions about all ready documents or select a document scope for a chat.
+- See source citations with document names and page numbers; open citations to inspect passages.
+- Keep chat history, ask follow-up questions, copy answers, and delete chats or documents.
+- Use extractive answers when no Anthropic API key is configured or generation is unavailable.
+- Keep documents and conversations private to their owner.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  A["React + Tailwind<br/>:5175"] -->|"REST + JWT"| B["Django REST Framework<br/>:8020"]
-  B --> C[("MySQL / SQLite<br/>users, documents, chats")]
-  B -->|"X-Service-Key"| D["FastAPI RAG service<br/>:8021"]
-  D --> E[("Chunk store<br/>JSON files")]
-  D -.->|"optional"| F["Claude API"]
+  Browser[React app on Vercel] -->|REST + JWT| Django[Django API on Render]
+  Django --> DB[(Render PostgreSQL)]
+  Django -->|X-Service-Key over private network| RAG[FastAPI RAG service on Render]
+  Django --> Uploads[(Persistent media disk)]
+  RAG --> Store[(Persistent JSON index disk)]
+  RAG -. optional .-> Claude[Anthropic Claude API]
 ```
 
-**What happens when a user asks a question**
+When a document is uploaded, Django extracts its text and page numbers, then sends them to the RAG service. The service splits the text into overlapping chunks and stores them as JSON. For a question, it ranks chunks from the selected documents with TF-IDF (unigrams and bigrams) and cosine similarity. The top passages are used to produce a cited answer. Claude generation is optional; without it, the service returns an extractive answer.
 
-```mermaid
-sequenceDiagram
-  participant U as User (React)
-  participant D as Django API
-  participant R as FastAPI RAG
-  participant L as Claude API
-  U->>D: POST /conversations/{id}/ask
-  D->>D: Verify JWT, owner and selected documents
-  D->>R: POST /chat (question, doc_ids, history)
-  R->>R: Retrieve top 5 chunks (TF-IDF)
-  R->>L: Question + numbered context
-  L-->>R: Answer with [1][2] citations
-  R-->>D: Answer + sources
-  D-->>U: Saved messages with sources
-```
+## Run with Docker Compose
 
----
+### Requirements
 
-## How the RAG pipeline works
+- Docker Desktop with Docker Compose
+- Git
 
-1. **Ingest.** Django extracts text page by page and sends it to the RAG service. The text is split into chunks of about 900 characters with 150 characters of overlap, cut at sentence boundaries where possible. Each chunk keeps its page number.
-2. **Retrieve.** The question is compared against every chunk in the selected documents using **TF-IDF with unigrams and bigrams** and cosine similarity. The top 5 chunks are kept. Short follow-ups such as "what about refunds?" are combined with the previous question first.
-3. **Generate.** The chunks are sent to Claude as numbered context with strict instructions: answer only from the context, cite sources like `[1]`, and say so when the answer is not in the documents.
-4. **Fallback.** With no API key, or if the call fails, the service returns the best matching sentences with citations (`mode: extractive`).
-
----
-
-## Getting started
-
-### Prerequisites
-
-- **Docker Desktop** (for the easy route), or
-- **Python 3.10+** and **Node.js 20 or 22 LTS** (for the manual route)
-
-### Option A: Docker (recommended)
+Clone the repository, enter its directory, and create a local environment file:
 
 ```bash
-git clone https://github.com/<your-username>/docchat-ai.git
+git clone https://github.com/Mohd-Raiyan-15k/docchat-ai.git
 cd docchat-ai
-cp .env.example .env          # Windows PowerShell: copy .env.example .env
-# Optional: add your ANTHROPIC_API_KEY to .env for full AI answers
+cp .env.example .env
+```
+
+On Windows PowerShell, use `Copy-Item .env.example .env` instead of `cp` if needed. Edit `.env` to set strong values for `SECRET_KEY`, `AI_SERVICE_KEY`, and database passwords. Set `ANTHROPIC_API_KEY` if you want Claude-generated answers; it can remain empty to use extractive answers.
+
+Start the app:
+
+```bash
 docker compose up --build
 ```
 
-Open **http://localhost:5175**.
+Open [http://localhost:5175](http://localhost:5175). Docker Compose starts MySQL, the RAG service, Django, and the Vite frontend. Django applies database migrations when its container starts. To stop the services, press `Ctrl+C`; to stop detached containers, run `docker compose down`. Named volumes preserve the database, uploaded media, and RAG index across container restarts. `docker compose down -v` removes those volumes and their data.
 
-### Option B: Manual setup (SQLite, no Docker)
+## Run locally without Docker
 
-Run each block in its own terminal.
+Requirements: Python 3.10 or newer, Node.js 20 or 22 LTS, and npm. Start each service in a separate terminal from the repository root. The following commands use Bash; Windows PowerShell activation is shown in comments.
 
-**1. RAG service**
+### 1. Start the RAG service
 
 ```bash
 cd rag_service
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...   # optional. Windows: set ANTHROPIC_API_KEY=...
-uvicorn main:app --port 8021 --reload
+python -m uvicorn main:app --host 0.0.0.0 --port 8021 --reload
 ```
 
-**2. Backend**
+Claude is optional. Set `ANTHROPIC_API_KEY` and, if needed, `AI_MODEL` in the environment before starting the service. For local development, the backend and RAG service use `dev-service-key` by default. If you set `AI_SERVICE_KEY`, set the same value for both services.
+
+### 2. Start Django
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+python -m venv .venv
+source .venv/bin/activate          # PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py runserver 8020
+python manage.py runserver 0.0.0.0:8020
 ```
 
-**3. Frontend**
+SQLite is used by default and the local database file is `backend/db.sqlite3`.
+
+### 3. Start the frontend
 
 ```bash
 cd frontend
@@ -163,184 +98,153 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5175**.
+Open [http://localhost:5175](http://localhost:5175). Vite proxies `/api` requests to `http://localhost:8020`. To change the local proxy target, set `VITE_API_TARGET`; to call a backend directly from the browser, set `VITE_API_BASE` to its full API base URL.
 
-**Use MySQL instead of SQLite (manual mode)**
+## Deploy with Vercel and Render
 
-```sql
-CREATE DATABASE docchat CHARACTER SET utf8mb4;
-```
+This repository includes a Render Blueprint (`render.yaml`) for the Django API, private FastAPI service, PostgreSQL database, shared service key, and persistent disks. The Vercel project hosts the React/Vite frontend from `frontend/`.
 
-```bash
-export DB_ENGINE=mysql DB_NAME=docchat DB_USER=root DB_PASSWORD=yourpass DB_HOST=127.0.0.1
-python manage.py migrate
-```
+### 1. Push the repository to GitHub
 
----
+Vercel and Render need access to the Git repository. Commit and push the project, including `render.yaml` and `frontend/vercel.json`.
+
+### 2. Deploy the backend services on Render
+
+1. In the Render dashboard, create a **Blueprint** and connect this repository.
+2. Apply the services described in `render.yaml`. The blueprint prompts Render to create the PostgreSQL database, private RAG service, public Django API, and generated secrets.
+3. Wait for the API and RAG service deploys to finish. Copy the public Django API URL, for example `https://docchat-api.onrender.com`.
+4. If you want Claude-generated answers, add `ANTHROPIC_API_KEY` to the `docchat-rag` service's environment and redeploy it. The app still works without it using extractive answers.
+
+The blueprint uses persistent disks for uploaded documents and the RAG index, plus a paid PostgreSQL plan. Render's free web services have ephemeral filesystems, and free PostgreSQL databases expire after 30 days, so the free plans are unsuitable for keeping this app's user data reliably. See [Render's free instance limitations](https://render.com/docs/free), [persistent disk documentation](https://render.com/docs/disks), and [Blueprint reference](https://render.com/docs/blueprint-spec).
+
+### 3. Deploy the frontend on Vercel
+
+1. Import the same repository as a new Vercel project.
+2. Set **Root Directory** to `frontend`.
+3. Use build command `npm run build` and output directory `dist`.
+4. Add the environment variable `VITE_API_BASE` with the Render API URL followed by `/api`, for example `https://docchat-api.onrender.com/api`.
+5. Deploy the project and copy its production domain, such as `https://docchat-ai.vercel.app`.
+
+Vite reads `VITE_API_BASE` at build time, so redeploy Vercel after changing it. The `frontend/vercel.json` rewrite sends React Router routes back to `index.html` on direct visits and refreshes. See [Vercel's Vite deployment guide](https://vercel.com/docs/frameworks/frontend/vite) and [environment variable guide](https://vercel.com/docs/environment-variables).
+
+### 4. Allow the Vercel domain in Django CORS
+
+In the Render dashboard, open the `docchat-api` service's environment and set `CORS_ALLOWED_ORIGINS` to the exact Vercel production origin, with no path, for example `https://docchat-ai.vercel.app`. Save the change and redeploy the API. Add any Vercel preview domain you intend to use as a separate comma-separated origin. Keep `CORS_ALLOW_ALL_ORIGINS=0` in production.
+
+### 5. Check the live app
+
+- Open `https://<your-render-api>.onrender.com/api/health/`; it should return `{"ok": true}`.
+- Open the Vercel site, create an account, upload a document, and ask a question.
+- Confirm an answer citation opens its source passage. Check Render logs if registration, upload, or RAG requests fail.
+
+The generated Render API URL, Vercel URL, and secret values are specific to your accounts and should not be committed to the repository.
 
 ## Configuration
 
-| Variable                                                  | Service     | Default                 | Description                                                     |
-| --------------------------------------------------------- | ----------- | ----------------------- | --------------------------------------------------------------- |
-| `ANTHROPIC_API_KEY`                                       | RAG         | empty                   | Enables Claude answers. Empty means extractive mode             |
-| `AI_MODEL`                                                | RAG         | `claude-sonnet-5-5`     | Claude model used for answers                                   |
-| `AI_SERVICE_KEY`                                          | Django, RAG | `dev-service-key`       | Shared secret between the two services. Change it in production |
-| `AI_SERVICE_URL`                                          | Django      | `http://localhost:8021` | Address of the RAG service                                      |
-| `SECRET_KEY`                                              | Django      | dev value               | Django secret key. Change it in production                      |
-| `DEBUG`                                                   | Django      | `1`                     | Set to `0` in production                                        |
-| `DB_ENGINE`                                               | Django      | SQLite                  | Set to `mysql` to use MySQL                                     |
-| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Django      | see settings            | MySQL connection                                                |
-| `DATA_DIR`                                                | RAG         | `./data`                | Where chunk files are stored                                    |
+The Docker Compose configuration reads these values from the root `.env` file:
 
-Never commit your real `.env`. It is already listed in `.gitignore`.
+| Variable | Used by | Purpose |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | RAG service | Optional key for Claude-generated answers; empty enables extractive fallback. |
+| `AI_MODEL` | RAG service | Anthropic model name. Defaults to `claude-sonnet-5-5` in the service. |
+| `AI_SERVICE_KEY` | Django and RAG | Shared key for internal service requests. The values must match. |
+| `SECRET_KEY` | Django | Django signing key. Use a unique secret outside local development. |
+| `MYSQL_ROOT_PASSWORD` | MySQL | Root database password for the container. |
+| `MYSQL_DATABASE` | MySQL and Django | Database name. |
+| `MYSQL_USER` | MySQL and Django | Application database user. |
+| `MYSQL_PASSWORD` | MySQL and Django | Application database password. |
+| `DATABASE_URL` | Django | PostgreSQL connection URL; used by the Render deployment. |
+| `CORS_ALLOWED_ORIGINS` | Django | Comma-separated frontend origins allowed to call the API. Set the Vercel production origin on Render. |
+| `CORS_ALLOW_ALL_ORIGINS` | Django | Development-only switch; production sets this to `0`. |
+| `VITE_API_BASE` | Vercel frontend | API base URL, such as `https://your-api.onrender.com/api`. |
 
----
+For manual Django configuration, `DB_ENGINE=mysql` enables MySQL; `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` configure the connection. Otherwise Django uses SQLite. `AI_SERVICE_URL` sets the RAG service URL. The RAG service also accepts `DATA_DIR` for its JSON index directory.
 
-## Using the app
+Do not commit `.env` or production secrets. The `.env.example` file contains development defaults, not production credentials.
 
-1. Open the site and click **Get started free** to create an account.
-2. Go to **My documents** and upload one or more files.
-3. Wait for the status to show **ready**.
-4. Start a **New chat** and ask a question, for example "What is the refund period?".
-5. Click a citation chip such as `[1] policy, p.1` to read the exact passage used.
-6. Use **Searching in** at the top of the chat to limit the question to specific documents.
+## Use the app
 
----
+1. Register an account, then log in with the account email or username and password.
+2. Open **My documents** and upload a supported file.
+3. Wait until the document is marked ready.
+4. Start a chat and ask a question about the document.
+5. Select a citation to inspect its source passage. Use the chat's document selector to limit the search scope.
 
 ## API reference
 
-All endpoints are under `/api`. Send `Authorization: Bearer <access_token>` on every request except register and login.
+All public API routes are prefixed with `/api`. Login and registration do not require a token. Send `Authorization: Bearer <access_token>` for other protected routes.
 
-| Method               | Endpoint                   | Description                                                                    |
-| -------------------- | -------------------------- | ------------------------------------------------------------------------------ |
-| POST                 | `/auth/register/`          | Create account: `{username, email, password}`                                  |
-| POST                 | `/auth/login/`             | Returns `access` and `refresh` tokens                                          |
-| GET                  | `/auth/me/`                | Current user                                                                   |
-| GET                  | `/documents/`              | List your documents                                                            |
-| POST                 | `/documents/`              | Upload (multipart field `file`)                                                |
-| DELETE               | `/documents/{id}/`         | Delete a document and its index                                                |
-| GET / POST           | `/conversations/`          | List chats / create `{document_ids: []}`                                       |
-| GET / PATCH / DELETE | `/conversations/{id}/`     | Read with messages / change title or scope / delete                            |
-| POST                 | `/conversations/{id}/ask/` | `{question}` returns the user message and the assistant message with `sources` |
+| Method | Route | Description |
+| --- | --- | --- |
+| POST | `/api/auth/register/` | Create an account with `{ "username", "email", "password" }`. |
+| POST | `/api/auth/login/` | Get JWTs with `{ "email", "password" }` or `{ "username", "password" }`. |
+| POST | `/api/auth/refresh/` | Exchange a refresh token for a new access token. |
+| GET | `/api/auth/me/` | Get the authenticated user. |
+| GET | `/api/health/` | Public deployment health check. |
+| GET, POST | `/api/documents/` | List documents or upload a multipart `file`. |
+| GET, DELETE | `/api/documents/{id}/` | Get or delete an owned document. |
+| GET, POST | `/api/conversations/` | List conversations or create one with optional `document_ids`. |
+| GET, PATCH, DELETE | `/api/conversations/{id}/` | Read, update, or delete an owned conversation. |
+| POST | `/api/conversations/{id}/ask/` | Ask `{ "question": "..." }`; returns user and assistant messages. |
 
-**Example**
+The RAG service's `/health`, `/ingest`, `/chat` and `/documents/{id}` routes are internal and require the `X-Service-Key` header. Do not expose that service publicly.
+
+## Tests and checks
+
+Run the Django API tests:
 
 ```bash
-TOKEN=$(curl -s -X POST localhost:8020/api/auth/login/ \
-  -H 'Content-Type: application/json' \
-  -d '{"username":"demo","password":"secret12"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access"])')
-
-curl -X POST localhost:8020/api/documents/ -H "Authorization: Bearer $TOKEN" -F file=@policy.pdf
+cd backend
+python manage.py test
 ```
 
-The RAG service has internal endpoints (`/ingest`, `/chat`, `/documents/{id}`, `/health`) that require the `X-Service-Key` header. It should not be exposed to the public internet.
+Run the RAG service tests:
 
----
+```bash
+cd rag_service
+pip install pytest httpx
+pytest -q
+```
+
+Build the frontend:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+## Security and deployment notes
+
+- Django hashes account passwords and protects document and conversation queries by owner.
+- The configured upload limit is 10 MB per file and 25 documents per user.
+- The ask endpoint is throttled. Registration has an auth throttle; login does not currently have a dedicated throttle.
+- Django and the RAG service share `AI_SERVICE_KEY` for internal requests.
+- Before a public deployment, set `DEBUG=0`, use unique secrets, configure `ALLOWED_HOSTS`, restrict CORS to the deployed frontend, serve over HTTPS, and keep the RAG service on a private network.
+- Configure persistent storage and backups for the database, uploaded media, and RAG index.
+
+## Limitations and future work
+
+Scanned PDFs are not OCR-processed, answers are not streamed, and retrieval uses lexical TF-IDF matching rather than semantic embeddings. Check citations against the original document. Potential next steps include semantic or hybrid retrieval, OCR, background ingestion, streaming responses, and deployment automation.
 
 ## Project structure
 
-```
+```text
 docchat-ai/
-├── backend/                 Django + DRF
-│   ├── config/              settings, urls, wsgi
-│   └── core/
-│       ├── models.py        Document, Conversation, Message
-│       ├── views.py         auth, upload, chats, ask endpoint
-│       ├── serializers.py
-│       ├── extract.py       PDF / DOCX / TXT text extraction
-│       ├── ai.py            client for the RAG service
-│       └── tests.py
-├── rag_service/             FastAPI
-│   ├── main.py              ingest, retrieve, generate
-│   └── test_rag.py
-├── frontend/
-│   └── src/
-│       ├── pages/           Landing, Auth, Chat, Documents
-│       ├── components/      Layout, Logo
-│       ├── api.js           fetch wrapper with JWT
-│       └── auth.jsx         auth context
-├── docker-compose.yml
-├── .env.example
+├── backend/                 Django API and database models
+│   ├── config/              Django settings and URL configuration
+│   └── core/                Authentication, documents, chats, extraction, tests
+├── frontend/                React and Vite application
+│   └── src/                 Pages, components, API client and auth context
+├── rag_service/             FastAPI retrieval and answer generation
+├── docker-compose.yml       Local multi-service setup
 └── README.md
 ```
 
----
+## About
 
-## Testing
+Built by **Mohd Raiyan** as a full-stack RAG project. For a resume or interview, add a deployed demo URL and screenshots after deploying the app; do not list a demo as live until it is publicly accessible.
 
-```bash
-# Backend: auth, upload validation, data isolation, ask flow
-cd backend && python manage.py test
-
-# RAG service: chunking, retrieval, citations, deletion
-cd rag_service && pip install pytest httpx && pytest -q
-
-# Frontend: production build check
-cd frontend && npm run build
-```
-
----
-
-## Security
-
-- Passwords are hashed by Django. Access uses short-lived JWTs.
-- Every query on documents and chats is filtered by the logged-in owner.
-- Uploads are limited by file type, size (10 MB) and count (25 per user).
-- Rate limits: 40 questions per minute and 30 auth requests per minute per client.
-- Django and the RAG service authenticate each other with a shared service key.
-
-**Before deploying publicly:** set `DEBUG=0`, use strong values for `SECRET_KEY` and `AI_SERVICE_KEY`, restrict `ALLOWED_HOSTS` and CORS (`CORS_ALLOW_ALL_ORIGINS` is open for development), serve over HTTPS, and keep the RAG service on a private network.
-
----
-
-## Design decisions and limitations
-
-| Decision                            | Why                                                         | Trade-off                                                          |
-| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| Separate FastAPI service for RAG    | AI logic can scale and change independently of the main app | Two services to run and secure                                     |
-| TF-IDF retrieval by default         | Runs offline, no model download, no extra cost              | Matches words, not meaning, so paraphrased questions can be missed |
-| Chunk files stored as JSON          | Simple and easy to inspect                                  | Not suited to large scale or multiple RAG instances                |
-| Synchronous ingestion during upload | Simple, immediate "ready" status                            | Large files make the upload request slower                         |
-| Extractive fallback                 | App stays useful without an API key                         | Answers are matching sentences, not written summaries              |
-
-**Known limitations:** scanned PDFs (images only) are not supported because there is no OCR, answers are not streamed, and answer quality depends on the retrieved passages. Always check the citations.
-
----
-
-## Roadmap
-
-- [ ] Semantic search with embeddings and a vector database (Qdrant, Chroma or pgvector), combined with TF-IDF for hybrid search
-- [ ] Streaming answers (Server-Sent Events)
-- [ ] OCR for scanned PDFs
-- [ ] Background ingestion with Celery and Redis
-- [ ] Thumbs up/down feedback and answer evaluation
-- [ ] GitHub Actions CI and cloud deployment
-
----
-
-## Troubleshooting
-
-| Problem                                                           | Fix                                                                                                                         |
-| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Upload shows "Not indexed: RAG service error"                     | The RAG service (port 8021) is not running. Start it, then delete and re-upload the file                                    |
-| "No readable text found"                                          | The PDF is a scan made of images. OCR is not supported yet                                                                  |
-| Answers say "Basic mode"                                          | No `ANTHROPIC_API_KEY` is set on the RAG service. Set it and restart that service                                           |
-| `ERR_DLOPEN_FAILED` or "not a valid Win32 application" on Windows | Delete `node_modules` and `package-lock.json`, run `npm cache clean --force`, install Node 22 LTS (x64), then `npm install` |
-| Port already in use                                               | Change the port in the run command, and update `VITE_API_TARGET` in `frontend/vite.config.js` if you move the backend       |
-| MySQL connection refused in Docker                                | Wait for the database healthcheck, then run `docker compose up` again                                                       |
-
----
-
-## License
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file.
-
-## Author
-
-**[Mohd Raiyan]**
-
-- GitHub: [https://github.com/Mohd-Raiyan-15k]
-- LinkedIn: [https://www.linkedin.com/in/mohd-raiyan-b96868348/]
-- Email: mohdraiyan68@gmail.com
-
-If you found this project useful, please give it a star.
+- GitHub: [Mohd-Raiyan-15k](https://github.com/Mohd-Raiyan-15k)
+- LinkedIn: [Mohd Raiyan](https://www.linkedin.com/in/mohd-raiyan-b96868348/)
+- Email: [mohdraiyan68@gmail.com](mailto:mohdraiyan68@gmail.com)

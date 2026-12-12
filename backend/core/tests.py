@@ -51,3 +51,16 @@ class DocChatTests(APITestCase):
         conv = self.client.post("/api/conversations/", {}, format="json").data
         r = self.client.post(f"/api/conversations/{conv['id']}/ask/", {"question": "hi"}, format="json")
         self.assertEqual(r.status_code, 400)
+
+    def test_explicit_document_scope_is_not_broadening(self):
+        self.signup()
+        first = self.upload("first.txt", TEXT).data
+        second = self.upload("second.txt", b"A second document about architecture." * 8).data
+        conv = self.client.post("/api/conversations/", {"document_ids": [first["id"]]}, format="json").data
+        fake = {"answer": "Scoped answer", "sources": [], "mode": "extractive"}
+        with patch("core.views.call_ai", return_value=fake) as mocked:
+            r = self.client.post(f"/api/conversations/{conv['id']}/ask/", {"question": "What?"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        payload = mocked.call_args.args[2]
+        self.assertEqual(payload["doc_ids"], [first["id"]])
+        self.assertNotIn(second["id"], payload["doc_ids"])

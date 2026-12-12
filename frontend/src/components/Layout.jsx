@@ -12,11 +12,15 @@ export default function Layout() {
   const [docs, setDocs] = useState([]);
   const [open, setOpen] = useState(false);
 
-  const reload = useCallback(() => {
-    api("/conversations/").then(setChats).catch(() => {});
-    api("/documents/").then(setDocs).catch(() => {});
+  const reload = useCallback(async () => {
+    const [nextChats, nextDocs] = await Promise.all([
+      api("/conversations/").catch(() => null),
+      api("/documents/").catch(() => null),
+    ]);
+    if (nextChats) setChats(nextChats);
+    if (nextDocs) setDocs(nextDocs);
   }, []);
-  useEffect(reload, [reload]);
+  useEffect(() => { reload(); }, [reload]);
   useEffect(() => setOpen(false), [loc.pathname]);
 
   async function removeChat(e, id) {
@@ -31,9 +35,9 @@ export default function Layout() {
     `block truncate rounded-lg px-3 py-2 text-sm ${isActive ? "bg-orange-100 font-semibold text-orange-900" : "text-slate-700 hover:bg-stone-200"}`;
 
   return (
-    <div className="flex h-screen">
+    <div className="app-shell flex h-screen">
       {open && <div className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`fixed z-30 flex h-full w-72 flex-col border-r border-stone-200 bg-stone-100 p-3 transition-transform md:static md:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+      <aside className={`app-sidebar fixed z-30 flex h-full w-72 flex-col border-r border-stone-200 bg-stone-100 p-3 transition-transform md:static md:translate-x-0 ${open ? "translate-x-0" : "-translate-x-full"}`}>
         <Logo className="px-2 py-2 text-lg" />
         <button className="btn btn-primary mt-3" onClick={() => nav("/app/c")}>+ New chat</button>
         <NavLink to="/app/documents" className={(s) => `mt-2 ${link(s)}`}>My documents ({docs.length})</NavLink>

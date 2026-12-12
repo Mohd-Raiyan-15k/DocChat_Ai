@@ -3,9 +3,17 @@ from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me-in-production")
 DEBUG = os.getenv("DEBUG", "1") == "1"
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "*").split(",")
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me-in-production" if DEBUG else "")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY must be configured when DEBUG is disabled.")
+
+ALLOWED_HOSTS = [host.strip() for host in os.getenv("ALLOWED_HOSTS", "*" if DEBUG else "").split(",") if host.strip()]
+render_hostname = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if render_hostname and render_hostname not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_hostname)
+if not ALLOWED_HOSTS:
+    ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
@@ -32,7 +40,18 @@ TEMPLATES = [{
     ]},
 }]
 
-if os.getenv("DB_ENGINE") == "mysql":
+if os.getenv("DATABASE_URL"):
+    import dj_database_url
+
+    DATABASES = {
+        "default": dj_database_url.parse(
+            os.environ["DATABASE_URL"],
+            conn_max_age=600,
+            conn_health_checks=True,
+            ssl_require=not DEBUG,
+        )
+    }
+elif os.getenv("DB_ENGINE") == "mysql":
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.mysql",
         "NAME": os.getenv("DB_NAME", "docchat"), "USER": os.getenv("DB_USER", "root"),
@@ -48,7 +67,7 @@ TIME_ZONE = "Asia/Kolkata"
 USE_TZ = True
 STATIC_URL = "static/"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
@@ -57,8 +76,17 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"ask": "40/min", "auth": "30/min"},
 }
 SIMPLE_JWT = {"ACCESS_TOKEN_LIFETIME": timedelta(hours=12), "REFRESH_TOKEN_LIFETIME": timedelta(days=7)}
-CORS_ALLOW_ALL_ORIGINS = True  # restrict to your domain in production
-AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", "http://localhost:8021")
+CORS_ALLOW_ALL_ORIGINS = DEBUG and os.getenv("CORS_ALLOW_ALL_ORIGINS", "1") == "1"
+CORS_ALLOWED_ORIGINS = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+if DEBUG:
+    CORS_ALLOWED_ORIGINS.extend(["http://localhost:5175", "http://127.0.0.1:5175"])
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+service_host = os.getenv("AI_SERVICE_HOST")
+AI_SERVICE_URL = os.getenv("AI_SERVICE_URL", f"http://{service_host}" if service_host else "http://localhost:8021")
 AI_SERVICE_KEY = os.getenv("AI_SERVICE_KEY", "dev-service-key")
 MAX_UPLOAD_MB = 10
 MAX_DOCS_PER_USER = 25

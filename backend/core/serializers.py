@@ -6,17 +6,29 @@ from .models import Conversation, Document, Message
 
 
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
-    username = None
-    email = serializers.EmailField()
+    username = serializers.CharField(required=False)
+    email = serializers.EmailField(required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields.pop("username", None)
+        # SimpleJWT recreates its username field during initialization, so
+        # reapply required=False after the parent has built the fields.
+        self.fields[User.USERNAME_FIELD].required = False
 
     def validate(self, attrs):
-        email = attrs.pop("email").strip()
-        user = User.objects.filter(email__iexact=email).first()
-        attrs["username"] = user.get_username() if user else ""
+        email = attrs.pop("email", "").strip()
+        username = attrs.pop("username", "").strip()
+
+        if email:
+            user = User.objects.filter(email__iexact=email).first()
+            if not user:
+                raise serializers.ValidationError({"email": "Invalid email or password."})
+            attrs["username"] = user.get_username()
+        elif username:
+            attrs["username"] = username
+        else:
+            raise serializers.ValidationError({"email": "Enter your email or username."})
+
         return super().validate(attrs)
 
 
