@@ -119,10 +119,9 @@ Commit and push the project, including `render.yaml` and `frontend/vercel.json`.
 
 ### 3. Deploy the frontend on Vercel
 
-1. Import the repository as a Vercel project and set **Root Directory** to `frontend`.
-2. Use `npm run build` as the build command and `dist` as the output directory.
-3. In `frontend/vercel.json`, set the rewrite destination to the Django URL copied from Render, keeping the `/api/:path*` suffix. For example: `https://your-django-service.onrender.com/api/:path*`. The checked-in URL points to the current service and must be changed if you create a service with another URL.
-4. Do not set `VITE_API_BASE` in Vercel; production frontend requests use the Vercel same-origin `/api` path and the rewrite above. Redeploy after changing the rewrite.
+1. Import the repository as a Vercel project. Recommended: set **Root Directory** to `frontend`, build with `npm run build`, and output `dist`. A root-level `vercel.json` is also included for projects whose Root Directory is the repository root.
+2. In the `vercel.json` used by your Root Directory, set the rewrite destination to the Django URL copied from Render, keeping the `/api/:path*` suffix. For example: `https://your-django-service.onrender.com/api/:path*`. The checked-in URL points to the current service and must be changed if you create a service with another URL.
+3. Do not set `VITE_API_BASE` in Vercel; production frontend requests use the Vercel same-origin `/api` path and the rewrite above. Redeploy after changing the rewrite.
 
 ### 4. Verify the full app
 
