@@ -8,4 +8,5 @@ urlpatterns = [
     path("", health_check),
     path("admin/", admin.site.urls),
     path("api/", include("core.urls")),
+    path("health/", health_check),
 ]
