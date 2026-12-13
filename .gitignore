@@ -10,3 +10,4 @@ rag_service/data/
 node_modules/
 dist/
 .vercel/
+/PROJECT_GUIDE.md
