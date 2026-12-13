@@ -47,7 +47,7 @@ Clone the repository, enter its directory, and create a local environment file:
 
 ```bash
 git clone https://github.com/Mohd-Raiyan-15k/DocChat_Ai.git
-cd docchat-ai
+cd DocChat_Ai
 cp .env.example .env
 ```
 
@@ -106,12 +106,12 @@ The repository includes a Render Blueprint at `render.yaml` for the Django API a
 
 ### 1. Push the project to GitHub
 
-Commit and push the project, including `render.yaml` and `frontend/vercel.json`. Do not commit secrets or a production `.env` file.
+Commit and push the project, including `render.yaml` and the Vercel config for your selected project root (`frontend/vercel.json` or root `vercel.json`). Do not commit secrets or a production `.env` file.
 
 ### 2. Create the Render services
 
 1. In Render, create a **Blueprint** from this repository and review the resources before applying it. The Blueprint creates `docchat-rag` and `docchat-backend` in Singapore on the Free plan. If you already have Render services with these names, review whether the Blueprint will update them before confirming.
-2. Render generates one shared `AI_SERVICE_KEY` for the two services and wires Django to the RAG service over Render's private network. The RAG `/health` endpoint is public for Render monitoring; ingestion, chat, and document deletion still require the shared key.
+2. Render generates one shared `AI_SERVICE_KEY` for both services. Django reaches the RAG service over Render private networking. The RAG `/health` endpoint is public for monitoring; ingestion, chat, and document deletion require the shared key.
 3. Add an Anthropic key to the RAG service's `ANTHROPIC_API_KEY` environment variable if you want Claude-generated answers. Leave it empty to use the extractive fallback.
 4. Wait for both deployments to finish and copy the Django service's public URL. Open `https://<django-service>.onrender.com/api/health/`; it should return `{"ok": true}`.
 
@@ -119,7 +119,7 @@ Commit and push the project, including `render.yaml` and `frontend/vercel.json`.
 
 ### 3. Deploy the frontend on Vercel
 
-1. Import the repository as a Vercel project. Recommended: set **Root Directory** to `frontend`, build with `npm run build`, and output `dist`. A root-level `vercel.json` is also included for projects whose Root Directory is the repository root.
+1. Import the repository as a Vercel project. Recommended: set **Root Directory** to `frontend`, build with `npm run build`, and output `dist`. If your Vercel project uses the repository root instead, the root `vercel.json` contains the matching install, build, output, and API proxy settings.
 2. In the `vercel.json` used by your Root Directory, set the rewrite destination to the Django URL copied from Render, keeping the `/api/:path*` suffix. For example: `https://your-django-service.onrender.com/api/:path*`. The checked-in URL points to the current service and must be changed if you create a service with another URL.
 3. Do not set `VITE_API_BASE` in Vercel; production frontend requests use the Vercel same-origin `/api` path and the rewrite above. Redeploy after changing the rewrite.
 
@@ -208,7 +208,7 @@ npm run build
 - The configured upload limit is 10 MB per file and 25 documents per user.
 - The ask endpoint is throttled. Registration has an auth throttle; login does not currently have a dedicated throttle.
 - Django and the RAG service share `AI_SERVICE_KEY` for internal requests.
-- In production, set `DEBUG=0`, use unique secrets, restrict CORS if calling the API directly, serve over HTTPS, and keep the RAG service private when possible.
+- In production, set `DEBUG=0`, use unique secrets, restrict CORS if calling the API directly, serve over HTTPS, and keep access to RAG operations protected by the shared service key.
 - Configure persistent storage and backups for the database, uploaded media, and RAG index.
 
 ## Limitations and future work

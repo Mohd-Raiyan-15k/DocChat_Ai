@@ -18,8 +18,6 @@ services:
         value: /tmp/docchat-rag-data
       - key: AI_MODEL
         value: claude-sonnet-5-5
-      - key: ANTHROPIC_API_KEY
-        sync: false
 
   - type: web
     name: docchat-backend
