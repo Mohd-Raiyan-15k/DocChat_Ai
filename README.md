@@ -14,6 +14,8 @@
 
 ## Features
 
+For a beginner-friendly walkthrough of the request flow, main files, and an interview-ready summary, see [PROJECT_GUIDE.md](PROJECT_GUIDE.md).
+
 - Register and log in with email or username; authenticate API requests with JWTs.
 - Upload PDF, DOCX, TXT and Markdown documents (10 MB maximum per file).
 - Ask questions about all ready documents or select a document scope for a chat.
