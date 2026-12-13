@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { api } from "../api.js";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 
 const SUGGESTIONS = ["Summarize this document in 5 bullet points", "What are the key dates or deadlines?", "List the main conclusions"];
 
@@ -55,6 +56,7 @@ export default function Chat() {
   const [error, setError] = useState("");
   const [scope, setScope] = useState([]);
   const [showScope, setShowScope] = useState(false);
+  const [savingScope, setSavingScope] = useState(false);
   const skipLoad = useRef(null);
   const end = useRef();
   const uploadInput = useRef();
@@ -63,19 +65,51 @@ export default function Chat() {
 
   useEffect(() => {
     setError("");
+    setShowScope(false);
     if (!id) { setMessages([]); setScope([]); return; }
     if (skipLoad.current === id) { skipLoad.current = null; return; }
-    api(`/conversations/${id}/`).then((c) => { setMessages(c.messages); setScope(c.document_ids); })
-      .catch(() => nav("/app/c", { replace: true }));
-  }, [id]);
+
+    let active = true;
+    setMessages([]);
+    setScope([]);
+    api(`/conversations/${id}/`)
+      .then((conversation) => {
+        if (!active) return;
+        setMessages(conversation.messages);
+        setScope(conversation.document_ids);
+      })
+      .catch(() => {
+        if (active) nav("/app/c", { replace: true });
+      });
+
+    return () => { active = false; };
+  }, [id, nav]);
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
   async function toggleDoc(docId) {
-    const next = scope.includes(docId) ? scope.filter((x) => x !== docId) : [...scope, docId];
+    const next = scope.includes(docId)
+      ? scope.filter((currentId) => currentId !== docId)
+      : [...scope, docId];
+
+    if (id) {
+      setSavingScope(true);
+      try {
+        await api(`/conversations/${id}/`, {
+          method: "PATCH",
+          body: { document_ids: next },
+        });
+      } catch (updateError) {
+        setError(`Could not update document selection: ${updateError.message}`);
+        setSavingScope(false);
+        return;
+      }
+      setSavingScope(false);
+    }
+
+    setError("");
     setScope(next);
-    if (id) await api(`/conversations/${id}/`, { method: "PATCH", body: { document_ids: next } }).catch(() => {});
   }
 
   async function uploadFiles(files) {
@@ -120,37 +154,76 @@ export default function Chat() {
   }
 
   const onKey = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
-  const selectedDocs = ready.filter((doc) => scope.includes(doc.id));
-  const scopeLabel = scope.length === 1
-    ? selectedDocs[0]?.title || "1 selected"
-    : scope.length > 1 ? `${selectedDocs.length} documents selected` : `All documents (${ready.length})`;
+  const selectedDocs = docs.filter((doc) => scope.includes(doc.id));
+  const selectedNames = selectedDocs.map((doc) => doc.title).join(", ");
+  const scopeHeaderLabel = scope.length
+    ? selectedNames || "Selected documents"
+    : ready.length ? "All ready documents" : "No ready documents";
   const scopeDescription = scope.length
-    ? `Searching only in: ${selectedDocs.map((doc) => doc.title).join(", ")}`
-    : "Searching all ready documents";
+    ? `Searching only in: ${selectedNames || "selected documents"}`
+    : `Searching all ${ready.length} ready documents`;
 
   return (
     <div className="flex h-full flex-col">
-      <div className="chat-scopebar flex items-center justify-between gap-2 border-b border-stone-200 px-4 py-2 text-sm">
-        <span className="mobile-search-label text-slate-600">Searching in:</span>
-        <div className="flex items-center gap-2">
-          <input ref={uploadInput} type="file" multiple accept=".pdf,.docx,.txt,.md" className="hidden" aria-label="Choose documents to upload" onChange={(e) => { uploadFiles(e.target.files); e.target.value = ""; }} />
-          <button className="btn btn-primary whitespace-nowrap px-2.5 py-1 text-xs sm:px-3" onClick={() => uploadInput.current?.click()} disabled={uploading}>
-            <span aria-hidden="true">{uploading ? "…" : "+"}</span><span className="hidden sm:inline">{uploading ? "Uploading…" : "Upload document"}</span><span className="sm:hidden">{uploading ? "Uploading" : "Upload"}</span>
-          </button>
+      <div className="chat-scopebar flex items-center justify-between gap-3 border-b border-stone-200 px-4 py-2 text-sm">
+        <div className="chat-scope-summary flex min-w-0 flex-1 items-center gap-2">
+          <span className="mobile-search-label shrink-0 text-slate-600">Searching in:</span>
+          <span className="chat-selected-documents truncate font-medium" title={scopeHeaderLabel}>
+            {scopeHeaderLabel}
+          </span>
+        </div>
+
+        <div className="chat-scope-controls flex shrink-0 items-center gap-2">
+          <input
+            ref={uploadInput}
+            type="file"
+            multiple
+            accept=".pdf,.docx,.txt,.md"
+            className="hidden"
+            aria-label="Choose documents to upload"
+            onChange={(event) => {
+              uploadFiles(event.target.files);
+              event.target.value = "";
+            }}
+          />
+          <ThemeToggle />
           <div className="relative">
-          <button className="chat-scope-trigger btn btn-ghost whitespace-nowrap py-1" onClick={() => setShowScope(!showScope)} aria-label={scopeDescription} title={scopeDescription} aria-expanded={showScope}>{scopeLabel}</button>
-          {showScope && (
-            <div className="absolute right-0 z-10 mt-1 w-64 rounded-lg border border-stone-200 bg-white p-2 shadow-lg">
-              {ready.length === 0 && <p className="p-2 text-xs text-slate-500">No documents yet.</p>}
-              {ready.map((d) => (
-                <label key={d.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-stone-100">
-                  <input type="checkbox" checked={scope.includes(d.id)} onChange={() => toggleDoc(d.id)} />
-                  <span className="truncate">{d.title}</span>
-                </label>
-              ))}
-              <p className="px-2 pt-1 text-xs text-slate-500">{scope.length ? "Only checked documents will be searched." : "None selected = search all."}</p>
-            </div>
-          )}
+            <button
+              className="chat-scope-trigger btn btn-ghost whitespace-nowrap py-1"
+              onClick={() => setShowScope((isOpen) => !isOpen)}
+              aria-label={scopeDescription}
+              title={scopeDescription}
+              aria-expanded={showScope}
+            >
+              {`All documents (${docs.length})`}
+            </button>
+            {showScope && (
+              <div className="chat-scope-menu absolute right-0 z-10 mt-1 w-64 rounded-lg border border-stone-200 bg-white p-2 shadow-lg">
+                {docs.length === 0 && (
+                  <p className="p-2 text-xs text-slate-500">No documents yet.</p>
+                )}
+                {docs.map((document) => {
+                  const isSelected = scope.includes(document.id);
+                  const isReady = document.status === "ready";
+
+                  return (
+                    <label key={document.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-stone-100">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={savingScope || (!isReady && !isSelected)}
+                        onChange={() => toggleDoc(document.id)}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{document.title}</span>
+                      {!isReady && <span className="shrink-0 text-xs text-slate-500">{document.status}</span>}
+                    </label>
+                  );
+                })}
+                <p className="px-2 pt-1 text-xs text-slate-500">
+                  {scope.length ? "Only checked documents will be searched." : "None selected = search all."}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
