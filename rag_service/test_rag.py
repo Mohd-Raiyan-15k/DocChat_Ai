@@ -9,9 +9,11 @@ H = {"X-Service-Key": "k"}
 c = TestClient(app)
 
 
-def test_auth_required():
-    assert c.get("/health").status_code == 401
-    assert c.get("/health", headers=H).json()["ok"]
+def test_health_is_public_and_rag_operations_require_key():
+    assert c.get("/health").status_code == 200
+    assert c.get("/health").json()["ok"]
+    assert c.post("/ingest", json={"doc_id": 99, "title": "No key", "pages": []}).status_code == 401
+    assert c.post("/chat", json={"question": "test", "doc_ids": []}).status_code == 401
 
 
 def test_chunking_overlap_and_progress():
