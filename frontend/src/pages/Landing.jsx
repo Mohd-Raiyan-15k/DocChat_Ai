@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
 import Logo from "../components/Logo.jsx";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 
 const FEATURES = [
   ["Upload anything", "PDF, Word, text or Markdown files up to 10 MB. Your documents stay private to your account."],
@@ -17,23 +18,23 @@ export default function Landing() {
       <header className="landing-header mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Logo className="text-lg" />
         <div className="flex items-center gap-2">
+          <ThemeToggle />
           {!user && <Link to="/login" className="btn btn-ghost">Log in</Link>}
           <Link to={cta.to} className="btn btn-primary">{cta.label}</Link>
         </div>
       </header>
 
-      <section className="landing-hero mx-auto grid max-w-6xl items-center gap-10 px-6 py-14 md:grid-cols-2">
-        <div>
-          <h1 className="text-4xl font-extrabold leading-tight md:text-5xl">Stop searching through documents. Just ask them.</h1>
-          <p className="landing-hero-copy mt-4 max-w-lg text-lg text-slate-600">Upload your reports, notes or contracts and get answers with citations, in seconds.</p>
-          <Link to={cta.to} className="btn btn-primary mt-7 px-6 py-3 text-base">{cta.label}</Link>
-        </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm" aria-label="Example conversation">
-          <div className="ml-auto w-fit max-w-[85%] rounded-xl bg-orange-600 px-4 py-2 text-sm text-white">What is the notice period in the contract?</div>
-          <div className="mt-3 max-w-[90%] rounded-xl bg-stone-100 px-4 py-3 text-sm">
-            The contract requires 60 days written notice from either party [1].
-            <div className="mt-2 inline-block rounded-md border border-stone-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-600">[1] Employment contract, page 4</div>
-          </div>
+      <section className="landing-hero mx-auto max-w-6xl px-6 py-20 text-center">
+        <div className="mx-auto max-w-3xl">
+          <h1 className="text-4xl font-extrabold leading-tight md:text-5xl">
+            Stop searching through documents. Just ask them.
+          </h1>
+          <p className="landing-hero-copy mx-auto mt-4 max-w-2xl text-lg text-slate-600">
+            Upload your reports, notes or contracts and get answers with citations, in seconds.
+          </p>
+          <Link to={cta.to} className="btn btn-primary mt-7 px-6 py-3 text-base">
+            {cta.label}
+          </Link>
         </div>
       </section>
 
